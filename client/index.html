@@ -1,0 +1,201 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebGame</title>
+    <style>
+      body { margin:0; font-family: system-ui, sans-serif; background:#0f1216; color:#eaeaea; display:flex; height:100vh; }
+      #left { flex: 1; position:relative; display:flex; flex-direction:column; }
+      #topbar { background:#1c2128; padding:8px; display:flex; gap:8px; align-items:center; position:relative; border-bottom:1px solid #2b3139;}
+      #game { flex: 1; position:relative; background:#0f1419; }
+      #canvas {
+        position: fixed;           /* gruda na janela */
+        inset: 0;                  /* top/right/bottom/left = 0 */
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        image-rendering: pixelated; /* pixels nítidos */
+        z-index: 0;
+      }
+      #ui { position:absolute; left:8px; top:8px; background:#2a2f36bb; padding:8px; border-radius:6px; font-size:12px; }
+      #tilesets { display:flex; gap:6px; padding:6px; overflow:auto; background:#14181d; border-bottom:1px solid #2b3139; }
+      #palette { flex:1; overflow:auto; background:#0e1116; padding:6px; }
+      .ts { border:1px solid #3a4049; padding:4px 8px; background:#11161b; cursor:pointer; border-radius:6px; font-size:12px;}
+      .ts.active { outline:2px solid #5fd; }
+      #modes { display:flex; gap:8px; margin-left:auto; }
+      button { background:#3a7; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; }
+      button.secondary { background:#3b4150; }
+      button:disabled { opacity:0.6; cursor:not-allowed; }
+      input, select { background:#0b0f13; border:1px solid #3a4049; color:#ddd; padding:6px; border-radius:6px;}
+      .toolRow { display:flex; gap:6px; align-items:center; }
+      .kbd { background:#333; padding:2px 6px; border-radius:4px; font-size:12px; }
+      #terrainRow { display:flex; gap:6px; align-items:center; margin-top:6px; }
+      /* #terrainBtn { background:#786; } */
+      #mapsBar { display:flex; gap:6px; align-items:center; }
+      body.editing #topbar::after{
+        content:'EDITANDO'; margin-left:8px; padding:2px 6px; border-radius:4px;
+        background:#a53; color:#fff; font-size:11px;
+      }
+      /* sidebar antigo fora (se ainda existir) */
+      #right { display: none !important; }
+
+      /* chat sobre o canvas */
+      #chatOverlay {
+        position: absolute; right: 10px; bottom: 10px;
+        width: 320px; height: 220px; display:flex; flex-direction:column;
+        background: rgba(0,0,0,0.35); border:1px solid #2b3139; border-radius:8px;
+        backdrop-filter: blur(2px);
+        z-index: 30;
+      }
+      #chatOverlay #chatLog { flex:1; overflow:auto; padding:8px; font-size:12px; color:#eaeaea; }
+      #chatOverlay #chatForm { display:flex; gap:6px; padding:6px; }
+      #chatOverlay input { flex:1; background:#0b0f13; border:1px solid #3a4049; color:#ddd; padding:6px; border-radius:6px; }
+      #chatOverlay button { background:#3a7; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; }
+      #editorPanel{
+        /* substitui a regra antiga que tinha position:absolute */
+        display:none;
+        position: fixed;
+        right:12px; top:60px;
+        z-index: 70;
+        background:#1b2027; padding:12px; border-radius:10px; width:360px; border:1px solid #2b3139;
+      }
+      #editorHeader {
+        cursor: move; user-select: none;
+        background:#151a21; padding:8px; margin:-12px -12px 8px -12px; border-radius:10px 10px 0 0;
+        border-bottom:1px solid #2b3139; font-weight:600;
+      }
+
+      /* botões toggle com estado ativo */
+      button.toggle.active { outline: 2px solid #6ad676; }
+      body.editing #canvas { cursor: crosshair; }
+
+      /* esconder layerBox antigo fora do modo edição */
+      #layerBox { display: none; }
+      body.editing #layerBox { display: flex; }
+      /* Painel Editor */
+      #editorPanel { display:none; position:absolute; right:12px; top:60px; z-index:10; background:#1b2027; padding:12px; border-radius:10px; width:360px; border:1px solid #2b3139; }
+      #editorPanel h3, #editorPanel h4 { margin:6px 0 8px; }.floatingPanel{
+        position: fixed; right: 12px; top: 60px; z-index: 38;
+        background:#1b2027; border:1px solid #2b3139; border-radius:10px;
+      }
+      .floatingPanel .panelHeader{
+        cursor: move; user-select:none; background:#151a21; padding:8px; margin:-12px -12px 8px -12px;
+        border-bottom:1px solid #2b3139; font-weight:600; border-radius:10px 10px 0 0;z-index:68;
+      }
+      #btnSkills, #btnItems, #btnParty{
+        position: fixed;            /* sai do fluxo e entra no stacking da viewport */
+        z-index: 60;                /* maior que o canvas */
+        pointer-events: auto;
+      }#btnSkills{ right:12px; top:200px; }
+      #btnItems { right:12px; top:236px; }
+      #btnParty { right:12px; top:272px; }
+      #panelTilesets { display:flex; gap:6px; overflow:auto; border:1px solid #2b3139; padding:6px; height:80px; background:#0e1216; border-radius:8px; }
+      #panelPalette { max-height:360px; overflow:auto; margin-top:6px; background:#0b0f13; border-radius:8px; padding:6px; border:1px solid #2b3139;}
+    </style>
+  </head>
+  <body>
+    <div id="left">
+      <div id="topbar">
+        <span><b>Game</b> Tiles (32×32)</span>
+
+        <div class="toolRow">
+          <label>Nome:</label><input id="name" placeholder="Seu nome" />
+          <button id="saveMap" class="secondary" disabled>Salvar</button>
+        </div>
+
+        <button id="toggleEdit" class="secondary">Editor de Mapa (E)</button>
+      </div>
+
+      <div id="game">
+        <canvas id="canvas" width="1280" height="720"></canvas>
+        <!-- topbar: perto do botão Editor de Mapa -->
+        <button id="btnSkills" class="secondary">Skills</button>
+        <button id="btnItems"  class="secondary">Itens</button>
+        <button id="btnParty"  class="secondary">Party</button>
+
+        <div id="ui">
+          <div class="toolRow" id="layerBox"></div>
+          <!-- <div id="terrainRow"><button id="terrainBtn" class="secondary">Terreno (auto)</button><small>Selecione 3×3 no tileset</small></div> -->
+          <div id="cursorInfo"></div><div id="status"></div>
+        </div>
+        <!-- CHAT overlay dentro do canvas -->
+        <div id="chatOverlay">
+          <div id="chatLog"></div>
+          <form id="chatForm">
+            <input id="chatInput" placeholder="Mensagem..." autocomplete="off"/>
+            <button type="submit">Enviar</button>
+          </form>
+        </div>
+        <!-- dentro de #game, ao lado do editorPanel -->
+        <div id="skillsPanel" class="floatingPanel" style="display:none;">
+          <div class="panelHeader">Skills</div>
+          <div class="panelBody" style="padding:10px; min-width:220px; min-height:140px;">(lista de skills)</div>
+        </div>
+
+        <div id="itemsPanel" class="floatingPanel" style="display:none;">
+          <div class="panelHeader">Itens</div>
+          <div class="panelBody" style="padding:10px; min-width:220px; min-height:140px;">(inventário)</div>
+        </div>
+
+        <div id="partyPanel" class="floatingPanel" style="display:none;">
+          <div class="panelHeader">Party</div>
+          <div class="panelBody" style="padding:10px; min-width:220px; min-height:140px;">(membros)</div>
+        </div>
+
+        <!-- Painel interno do Editor (arrastável) -->
+        <div id="editorPanel">
+          <div id="editorHeader">Editor de Mapa</div>
+          <div style="padding:12px;">
+            <div class="toolRow">
+              <label>Nome:</label><input id="mapName" placeholder="nome-do-mapa" />
+            </div>
+            <div class="toolRow">
+              <label>Tamanho:</label>
+              <input id="mapW" type="number" min="8" value="80" style="width:80px"/>
+              ×
+              <input id="mapH" type="number" min="8" value="60" style="width:80px"/>
+              <button id="btnNewMap" class="secondary">Ir</button>
+            </div>
+
+            <div class="toolRow" style="gap:8px; margin-top:8px;">
+              <button id="btnUndo" class="secondary">Undo (Ctrl+Z)</button>
+              <button id="btnRedo" class="secondary">Redo (Ctrl+Alt+Z)</button>
+              <button id="btnClearLayer" class="secondary">Clear Camada</button>
+              <button id="btnTerrain">Auto Terreno</button>
+            </div>
+
+            <div class="toolRow" style="gap:8px; margin-top:8px;">
+              <button id="btnModePaint"  class="secondary toggle active">Pintar (P)</button>
+              <button id="btnModeColl"   class="secondary toggle">Colisão (C)</button>
+              <button id="btnFill"       class="secondary">Balde (B)</button>
+              <button id="btnSave"       class="secondary">Salvar (Ctrl+S)</button>
+              <button id="btnClose"      class="secondary">Fechar</button>
+            </div>
+
+            <h4 style="margin-top:10px;">Mapas</h4>
+            <div class="toolRow">
+              <button id="mapSave" class="secondary">Salvar</button>
+              <select id="mapSelect2" style="flex:1"></select>
+              <button id="mapLoad2" class="secondary">Carregar</button>
+            </div>
+
+            <h4 style="margin-top:10px;">Camadas</h4>
+            <div id="layerBoxEditor" class="toolRow" style="flex-wrap:wrap; gap:6px;"></div>
+
+            <h4 style="margin-top:10px;">Tileset</h4>
+            <div id="panelTilesets" style="display:flex; gap:6px; overflow:auto; border:1px solid #2b3139; padding:6px; height:80px; background:#0e1216; border-radius:8px;"></div>
+            <div id="panelPalette"  style="max-height:360px; overflow:auto; margin-top:6px; background:#0b0f13; border-radius:8px; padding:6px; border:1px solid #2b3139;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="right">
+      <div id="tilesets"></div>
+      <div id="palette"></div>
+
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
